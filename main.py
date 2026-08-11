@@ -1,10 +1,15 @@
-
 import threading
 import socket
 import struct
 import io
 
+from kivy.config import Config
+
+# Force landscape before the Window is created
+Config.set("graphics", "orientation", "landscape")
+
 from kivy.app import App
+from kivy.core.window import Window
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
@@ -20,17 +25,29 @@ class RemoteAndroidApp(App):
 
     def build(self):
 
+        # Landscape
+        try:
+            Window.rotation = 0
+        except Exception:
+            pass
+
         self.client = RemoteClient()
 
         self.screen_image = None
         self.connect_button = None
         self.disconnect_button = None
         self.status = None
+        self.server_name = None
+
+        # ==========================================
+        # Main layout
+        # ==========================================
 
         main_layout = BoxLayout(
-            orientation="vertical"
+            orientation="vertical",
+            spacing=0,
+            padding=0
         )
-
 
         # ==========================================
         # Control bar
@@ -39,70 +56,90 @@ class RemoteAndroidApp(App):
         control_bar = BoxLayout(
             orientation="horizontal",
             size_hint_y=None,
-            height=60,
-            spacing=5,
-            padding=5
+            height=70,
+            spacing=8,
+            padding=[8, 8, 8, 8]
         )
 
+        # ==========================================
+        # Server name
+        # ==========================================
 
         self.server_name = TextInput(
             text="MojPC",
             multiline=False,
-            font_size=18,
-            size_hint_x=0.30
+            font_size=20,
+            size_hint_x=0.30,
+            padding=[12, 10],
+            write_tab=False,
+            readonly=False
         )
 
         control_bar.add_widget(
             self.server_name
         )
 
+        # ==========================================
+        # Connect button
+        # ==========================================
 
         self.connect_button = Button(
             text="Connect",
-            font_size=18,
-            size_hint_x=0.18
+            font_size=20,
+            size_hint_x=0.20,
+            disabled=False
         )
 
         self.connect_button.bind(
-            on_release=self.connect
+            on_press=self.connect
         )
 
         control_bar.add_widget(
             self.connect_button
         )
 
+        # ==========================================
+        # Disconnect button
+        # ==========================================
 
         self.disconnect_button = Button(
             text="Disconnect",
-            font_size=18,
-            size_hint_x=0.18,
+            font_size=20,
+            size_hint_x=0.20,
             disabled=True
         )
 
         self.disconnect_button.bind(
-            on_release=self.disconnect
+            on_press=self.disconnect
         )
 
         control_bar.add_widget(
             self.disconnect_button
         )
 
+        # ==========================================
+        # Status
+        # ==========================================
 
         self.status = Label(
             text="Ready",
-            font_size=16,
-            size_hint_x=0.34
+            font_size=18,
+            size_hint_x=0.30,
+            halign="center",
+            valign="middle"
+        )
+
+        self.status.bind(
+            size=self._update_status_text_size
         )
 
         control_bar.add_widget(
             self.status
         )
 
-
         main_layout.add_widget(
             control_bar
         )
-
 
         # ==========================================
         # Remote screen
@@ -117,39 +154,105 @@ class RemoteAndroidApp(App):
             self.screen_image
         )
 
+        # ==========================================
+        # Android touch / focus
+        # ==========================================
+
+        Clock.schedule_once(
+            self.prepare_ui,
+            0.2
+        )
 
         return main_layout
 
+    # ==============================================
+    # UI preparation
+    # ==============================================
+
+    def prepare_ui(self, dt):
+
+        try:
+            self.server_name.focus = False
+        except Exception:
+            pass
+
+        try:
+            Window.bind(
+                on_keyboard=self.on_keyboard
+            )
+        except Exception:
+            pass
+
+    # ==============================================
+    # Status text size
+    # ==============================================
+
+    def _update_status_text_size(self, instance, value):
+
+        self.status.text_size = (
+            self.status.width,
+            self.status.height
+        )
+
+    # ==============================================
+    # Android keyboard handling
+    # ==============================================
+
+    def on_keyboard(self, window, key, scancode, codepoint, modifiers):
+
+        # Enter key
+        if key in (13, 271):
+
+            if self.server_name.focus:
+
+                self.server_name.focus = False
+
+                Clock.schedule_once(
+                    lambda dt: self.connect(None),
+                    0.05
+                )
+
+                return True
+
+        return False
 
     # ==============================================
     # Connect button
     # ==============================================
 
-    def connect(self, button):
+    def connect(self, button=None):
 
         if self.client.connected:
-
             return
-
 
         name = self.server_name.text.strip()
 
-
         if not name:
 
-            self.status.text = (
-                "Enter server name"
-            )
+            self.status.text = "Enter server name"
+
+            try:
+                self.server_name.focus = True
+            except Exception:
+                pass
 
             return
 
-
+        # Prevent double connection attempts
         self.connect_button.disabled = True
 
-        self.status.text = (
-            f"Searching for {name}..."
+        self.status.color = (
+            1,
+            1,
+            1,
+            1
         )
 
+        self.status.text = (
+            "Searching for "
+            + name
+            + "..."
+        )
 
         threading.Thread(
             target=self.connect_thread,
@@ -157,17 +260,22 @@ class RemoteAndroidApp(App):
             daemon=True
         ).start()
 
-
     # ==============================================
     # Connection thread
     # ==============================================
 
     def connect_thread(self, name):
 
-        success, message = self.client.connect(
-            name
-        )
+        try:
 
+            success, message = self.client.connect(
+                name
+            )
+
+        except Exception as error:
+
+            success = False
+            message = str(error)
 
         Clock.schedule_once(
             lambda dt:
@@ -176,7 +284,6 @@ class RemoteAndroidApp(App):
                 message
             )
         )
-
 
     # ==============================================
     # Connection result
@@ -188,16 +295,12 @@ class RemoteAndroidApp(App):
         message
     ):
 
-        self.connect_button.disabled = False
-
-
         if success:
 
             self.status.text = (
                 "CONNECTED\n"
-                + message
+                + str(message)
             )
-
 
             self.status.color = (
                 0.2,
@@ -206,22 +309,19 @@ class RemoteAndroidApp(App):
                 1
             )
 
+            self.connect_button.disabled = True
 
             self.disconnect_button.disabled = False
 
-
-            # Start receiving the screen.
-
+            # Start receiving screen
             threading.Thread(
                 target=self.receive_screen,
                 daemon=True
             ).start()
 
-
         else:
 
-            self.status.text = message
-
+            self.status.text = str(message)
 
             self.status.color = (
                 1,
@@ -230,6 +330,9 @@ class RemoteAndroidApp(App):
                 1
             )
 
+            self.connect_button.disabled = False
+
+            self.disconnect_button.disabled = True
 
     # ==============================================
     # Receive screen
@@ -239,11 +342,8 @@ class RemoteAndroidApp(App):
 
         sock = self.client.sock
 
-
         if sock is None:
-
             return
-
 
         try:
 
@@ -258,26 +358,20 @@ class RemoteAndroidApp(App):
                     4
                 )
 
-
                 if not header:
-
                     break
-
 
                 image_size = struct.unpack(
                     ">I",
                     header
                 )[0]
 
-
                 # ----------------------------------
                 # Safety check
                 # ----------------------------------
 
                 if image_size <= 0:
-
                     break
-
 
                 if image_size > 50 * 1024 * 1024:
 
@@ -288,9 +382,8 @@ class RemoteAndroidApp(App):
 
                     break
 
-
                 # ----------------------------------
-                # Receive JPEG data
+                # Receive JPEG
                 # ----------------------------------
 
                 data = self.recv_exact(
@@ -298,11 +391,8 @@ class RemoteAndroidApp(App):
                     image_size
                 )
 
-
                 if not data:
-
                     break
-
 
                 # ----------------------------------
                 # Update screen
@@ -313,7 +403,6 @@ class RemoteAndroidApp(App):
                     self.show_frame(frame)
                 )
 
-
         except Exception as error:
 
             print(
@@ -321,17 +410,14 @@ class RemoteAndroidApp(App):
                 error
             )
 
-
         finally:
 
             self.client.connected = False
-
 
             Clock.schedule_once(
                 lambda dt:
                 self.connection_lost()
             )
-
 
     # ==============================================
     # Receive exact bytes
@@ -345,26 +431,26 @@ class RemoteAndroidApp(App):
 
         data = bytearray()
 
-
         while len(data) < size:
 
-            chunk = sock.recv(
-                size - len(data)
-            )
+            try:
 
+                chunk = sock.recv(
+                    size - len(data)
+                )
 
-            if not chunk:
+            except Exception:
 
                 return None
 
+            if not chunk:
+                return None
 
             data.extend(
                 chunk
             )
 
-
         return bytes(data)
-
 
     # ==============================================
     # Display frame
@@ -373,9 +459,7 @@ class RemoteAndroidApp(App):
     def show_frame(self, data):
 
         if not self.client.connected:
-
             return
-
 
         try:
 
@@ -384,9 +468,7 @@ class RemoteAndroidApp(App):
                 ext="jpg"
             ).texture
 
-
             self.screen_image.texture = texture
-
 
         except Exception as error:
 
@@ -395,23 +477,26 @@ class RemoteAndroidApp(App):
                 error
             )
 
-
     # ==============================================
-    # Disconnect button
+    # Disconnect
     # ==============================================
 
     def disconnect(self, button=None):
 
-        self.client.disconnect()
+        try:
 
+            self.client.disconnect()
+
+        except Exception as error:
+
+            print(
+                "Disconnect error:",
+                error
+            )
 
         self.screen_image.texture = None
 
-
-        self.status.text = (
-            "Disconnected"
-        )
-
+        self.status.text = "Disconnected"
 
         self.status.color = (
             1,
@@ -420,11 +505,9 @@ class RemoteAndroidApp(App):
             1
         )
 
-
         self.connect_button.disabled = False
 
         self.disconnect_button.disabled = True
-
 
     # ==============================================
     # Connection lost
@@ -434,11 +517,7 @@ class RemoteAndroidApp(App):
 
         self.screen_image.texture = None
 
-
-        self.status.text = (
-            "Connection lost"
-        )
-
+        self.status.text = "Connection lost"
 
         self.status.color = (
             1,
@@ -447,11 +526,9 @@ class RemoteAndroidApp(App):
             1
         )
 
-
         self.connect_button.disabled = False
 
         self.disconnect_button.disabled = True
-
 
     # ==============================================
     # App closing
@@ -459,10 +536,18 @@ class RemoteAndroidApp(App):
 
     def on_stop(self):
 
-        self.client.disconnect()
+        try:
 
+            self.client.disconnect()
+
+        except Exception:
+            pass
+
+
+# ==============================================
+# Start application
+# ==============================================
 
 if __name__ == "__main__":
 
     RemoteAndroidApp().run()
-
