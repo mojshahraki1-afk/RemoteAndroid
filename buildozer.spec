@@ -15,10 +15,10 @@ source.include_exts = py,kv,png,jpg,jpeg,atlas
 requirements = python3,kivy,pillow
 
 # ==========================================
-# Force Landscape
+# Portrait mode
 # ==========================================
 
-orientation = landscape
+orientation = portrait
 
 fullscreen = 0
 
