@@ -21,7 +21,7 @@ class RemoteAndroidApp(App):
     def build(self):
 
         # ==========================================
-        # Force landscape
+        # Force Portrait
         # ==========================================
 
         try:
@@ -68,9 +68,9 @@ class RemoteAndroidApp(App):
         # ==========================================
 
         control_bar = BoxLayout(
-            orientation="horizontal",
+            orientation="vertical",
             size_hint_y=None,
-            height=75,
+            height=180,
             spacing=8,
             padding=8
         )
@@ -83,8 +83,9 @@ class RemoteAndroidApp(App):
             text="MojPC",
             multiline=False,
             font_size=20,
-            size_hint_x=0.30,
-            padding=[12, 12],
+            size_hint_y=None,
+            height=50,
+            padding=[12, 10],
             write_tab=False
         )
 
@@ -93,31 +94,40 @@ class RemoteAndroidApp(App):
         )
 
         # ==========================================
-        # Connect button
+        # Buttons
+        # ==========================================
+
+        buttons_layout = BoxLayout(
+            orientation="horizontal",
+            size_hint_y=None,
+            height=55,
+            spacing=8
+        )
+
+        # ==========================================
+        # Connect
         # ==========================================
 
         self.connect_button = Button(
             text="Connect",
-            font_size=20,
-            size_hint_x=0.20
+            font_size=20
         )
 
         self.connect_button.bind(
             on_release=self.connect
         )
 
-        control_bar.add_widget(
+        buttons_layout.add_widget(
             self.connect_button
         )
 
         # ==========================================
-        # Disconnect button
+        # Disconnect
         # ==========================================
 
         self.disconnect_button = Button(
             text="Disconnect",
             font_size=20,
-            size_hint_x=0.20,
             disabled=True
         )
 
@@ -125,8 +135,12 @@ class RemoteAndroidApp(App):
             on_release=self.disconnect
         )
 
-        control_bar.add_widget(
+        buttons_layout.add_widget(
             self.disconnect_button
+        )
+
+        control_bar.add_widget(
+            buttons_layout
         )
 
         # ==========================================
@@ -136,7 +150,8 @@ class RemoteAndroidApp(App):
         self.status = Label(
             text="Ready",
             font_size=17,
-            size_hint_x=0.30,
+            size_hint_y=None,
+            height=55,
             halign="center",
             valign="middle"
         )
@@ -150,7 +165,7 @@ class RemoteAndroidApp(App):
             self.status
         )
 
-        # Add control bar at bottom
+        # Add controls to bottom
         main_layout.add_widget(
             control_bar
         )
@@ -161,7 +176,7 @@ class RemoteAndroidApp(App):
     # Connect
     # ==============================================
 
-    def connect(self, button):
+    def connect(self, button=None):
 
         if self.client.connected:
             return
@@ -174,12 +189,21 @@ class RemoteAndroidApp(App):
                 "Enter server name"
             )
 
+            self.server_name.focus = True
+
             return
 
         self.connect_button.disabled = True
 
         self.status.text = (
             "Searching..."
+        )
+
+        self.status.color = (
+            1,
+            1,
+            1,
+            1
         )
 
         threading.Thread(
@@ -228,13 +252,11 @@ class RemoteAndroidApp(App):
         message
     ):
 
-        self.connect_button.disabled = False
-
         if success:
 
             self.status.text = (
                 "CONNECTED\n" +
-                message
+                str(message)
             )
 
             self.status.color = (
@@ -244,6 +266,7 @@ class RemoteAndroidApp(App):
                 1
             )
 
+            self.connect_button.disabled = True
             self.disconnect_button.disabled = False
 
             threading.Thread(
@@ -255,7 +278,7 @@ class RemoteAndroidApp(App):
 
             self.status.text = (
                 "Connection failed\n" +
-                message
+                str(message)
             )
 
             self.status.color = (
@@ -264,6 +287,9 @@ class RemoteAndroidApp(App):
                 0.2,
                 1
             )
+
+            self.connect_button.disabled = False
+            self.disconnect_button.disabled = True
 
     # ==============================================
     # Receive screen
@@ -280,7 +306,6 @@ class RemoteAndroidApp(App):
 
             while self.client.connected:
 
-                # Receive image size
                 header = self.recv_exact(
                     sock,
                     4
@@ -306,7 +331,6 @@ class RemoteAndroidApp(App):
 
                     break
 
-                # Receive JPEG
                 data = self.recv_exact(
                     sock,
                     image_size
@@ -350,9 +374,15 @@ class RemoteAndroidApp(App):
 
         while len(data) < size:
 
-            chunk = sock.recv(
-                size - len(data)
-            )
+            try:
+
+                chunk = sock.recv(
+                    size - len(data)
+                )
+
+            except Exception:
+
+                return None
 
             if not chunk:
                 return None
@@ -395,7 +425,9 @@ class RemoteAndroidApp(App):
     def disconnect(self, button=None):
 
         try:
+
             self.client.disconnect()
+
         except Exception:
             pass
 
@@ -413,7 +445,6 @@ class RemoteAndroidApp(App):
         )
 
         self.connect_button.disabled = False
-
         self.disconnect_button.disabled = True
 
     # ==============================================
@@ -436,7 +467,6 @@ class RemoteAndroidApp(App):
         )
 
         self.connect_button.disabled = False
-
         self.disconnect_button.disabled = True
 
     # ==============================================
